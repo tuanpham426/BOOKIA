@@ -1,0 +1,229 @@
+# BOOKIA – triển khai bằng một lệnh:  docker compose up -d --build
+# Cấu hình đọc từ file .env (sao chép từ .env.example). Không commit .env.
+name: bookia
+
+x-java-service: &java-service
+  restart: unless-stopped
+  networks: [bookia-net]
+  logging:
+    driver: json-file
+    options: { max-size: "10m", max-file: "3" }
+
+services:
+  # ---------- Service Registry ----------
+  service-registry:
+    <<: *java-service
+    build: ./source-code/service-registry
+    container_name: bookia-registry
+    ports: ["${REGISTRY_PORT:-8761}:8761"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8761/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 30s
+
+  # ---------- Auth: database riêng + service ----------
+  auth-db:
+    image: postgres:17
+    container_name: bookia-auth-db
+    restart: unless-stopped
+    networks: [bookia-net]
+    environment:
+      POSTGRES_DB: ${AUTH_DB_NAME:-bookia_auth}
+      POSTGRES_USER: ${AUTH_DB_USER:-bookia_auth}
+      POSTGRES_PASSWORD: ${AUTH_DB_PASSWORD:?Hãy đặt AUTH_DB_PASSWORD trong .env}
+    volumes:
+      - auth-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  auth-service:
+    <<: *java-service
+    build: ./source-code/auth-service
+    container_name: bookia-auth-service
+    depends_on:
+      auth-db: { condition: service_healthy }
+      service-registry: { condition: service_healthy }
+    ports: ["${AUTH_PORT:-8081}:8081"]
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://auth-db:5432/${AUTH_DB_NAME:-bookia_auth}
+      DB_USER: ${AUTH_DB_USER:-bookia_auth}
+      DB_PASSWORD: ${AUTH_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET:?Hãy đặt JWT_SECRET (>= 32 ký tự) trong .env}
+      JWT_TTL_MINUTES: ${JWT_TTL_MINUTES:-60}
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      SEED_DATA: ${SEED_DATA:-false}
+      EUREKA_ENABLED: "true"
+      EUREKA_URL: http://service-registry:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8081/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # ---------- Book: database riêng + service ----------
+  book-db:
+    image: postgres:17
+    container_name: bookia-book-db
+    restart: unless-stopped
+    networks: [bookia-net]
+    environment:
+      POSTGRES_DB: ${BOOK_DB_NAME:-bookia_book}
+      POSTGRES_USER: ${BOOK_DB_USER:-bookia_book}
+      POSTGRES_PASSWORD: ${BOOK_DB_PASSWORD:?Hãy đặt BOOK_DB_PASSWORD trong .env}
+    volumes:
+      - book-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  book-service:
+    <<: *java-service
+    build: ./source-code/book-service
+    container_name: bookia-book-service
+    depends_on:
+      book-db: { condition: service_healthy }
+      service-registry: { condition: service_healthy }
+    ports: ["${BOOK_PORT:-8080}:8080"]
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://book-db:5432/${BOOK_DB_NAME:-bookia_book}
+      DB_USER: ${BOOK_DB_USER:-bookia_book}
+      DB_PASSWORD: ${BOOK_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_KEY: ${INTERNAL_KEY:?Hãy đặt INTERNAL_KEY (>= 32 ký tự) trong .env}
+      LAB_MODE: "false"
+      AUTH_ENABLED: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      SEED_DATA: ${SEED_DATA:-false}
+      EUREKA_ENABLED: "true"
+      EUREKA_URL: http://service-registry:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8080/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # ---------- Reader: database riêng + service ----------
+  reader-db:
+    image: postgres:17
+    container_name: bookia-reader-db
+    restart: unless-stopped
+    networks: [bookia-net]
+    environment:
+      POSTGRES_DB: ${READER_DB_NAME:-bookia_reader}
+      POSTGRES_USER: ${READER_DB_USER:-bookia_reader}
+      POSTGRES_PASSWORD: ${READER_DB_PASSWORD:?Hãy đặt READER_DB_PASSWORD trong .env}
+    volumes:
+      - reader-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  reader-service:
+    <<: *java-service
+    build: ./source-code/reader-service
+    container_name: bookia-reader-service
+    depends_on:
+      reader-db: { condition: service_healthy }
+      service-registry: { condition: service_healthy }
+    ports: ["${READER_PORT:-8084}:8084"]
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://reader-db:5432/${READER_DB_NAME:-bookia_reader}
+      DB_USER: ${READER_DB_USER:-bookia_reader}
+      DB_PASSWORD: ${READER_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      LAB_MODE: "false"
+      AUTH_ENABLED: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      SEED_DATA: ${SEED_DATA:-false}
+      EUREKA_ENABLED: "true"
+      EUREKA_URL: http://service-registry:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8084/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+  # ---------- Borrow (CONSUMER của Book và Reader): database riêng + service ----------
+  borrow-db:
+    image: postgres:17
+    container_name: bookia-borrow-db
+    restart: unless-stopped
+    networks: [bookia-net]
+    environment:
+      POSTGRES_DB: ${BORROW_DB_NAME:-bookia_borrow}
+      POSTGRES_USER: ${BORROW_DB_USER:-bookia_borrow}
+      POSTGRES_PASSWORD: ${BORROW_DB_PASSWORD:?Hãy đặt BORROW_DB_PASSWORD trong .env}
+    volumes:
+      - borrow-db-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d $$POSTGRES_DB"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  borrow-service:
+    <<: *java-service
+    build: ./source-code/borrow-service
+    container_name: bookia-borrow-service
+    depends_on:
+      borrow-db: { condition: service_healthy }
+      service-registry: { condition: service_healthy }
+      book-service: { condition: service_healthy }
+      reader-service: { condition: service_healthy }
+    ports: ["${BORROW_PORT:-8086}:8086"]
+    environment:
+      SPRING_PROFILES_ACTIVE: postgres
+      BIND_ADDRESS: 0.0.0.0
+      DB_URL: jdbc:postgresql://borrow-db:5432/${BORROW_DB_NAME:-bookia_borrow}
+      DB_USER: ${BORROW_DB_USER:-bookia_borrow}
+      DB_PASSWORD: ${BORROW_DB_PASSWORD}
+      JWT_SECRET: ${JWT_SECRET}
+      INTERNAL_KEY: ${INTERNAL_KEY}
+      LAB_MODE: "false"
+      AUTH_ENABLED: "true"
+      CORS_ORIGINS: ${CORS_ORIGINS}
+      # Service Discovery: gọi Provider bằng Service ID đăng ký trên Eureka, không dùng IP/cổng.
+      BOOK_SERVICE_URL: http://book-service
+      READER_SERVICE_URL: http://reader-service
+      HTTP_TIMEOUT_MS: ${HTTP_TIMEOUT_MS:-3000}
+      # Tài khoản nhận tiền cho mã QR thanh toán phí mượn (không phải bí mật)
+      PAY_BANK_BIN: ${PAY_BANK_BIN:-}
+      PAY_ACCOUNT_NO: ${PAY_ACCOUNT_NO:-}
+      PAY_ACCOUNT_NAME: ${PAY_ACCOUNT_NAME:-}
+      EUREKA_ENABLED: "true"
+      EUREKA_URL: http://service-registry:8761/eureka/
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:8086/actuator/health | grep -q '\"status\":\"UP\"'"]
+      interval: 10s
+      timeout: 5s
+      retries: 12
+      start_period: 40s
+
+volumes:
+  auth-db-data:
+  book-db-data:
+  reader-db-data:
+  borrow-db-data:
+
+networks:
+  bookia-net:
+    driver: bridge

@@ -1,0 +1,28 @@
+digraph G {
+  rankdir=LR; fontname="DejaVu Sans"; labelloc=t; fontsize=18;
+  label="Kiến trúc tích hợp BOOKIA: Consumer gọi Provider qua Service ID";
+  node [fontname="DejaVu Sans", shape=box, style="rounded,filled", fillcolor="#eef2ff", color="#4f46e5"];
+  edge [fontname="DejaVu Sans", fontsize=10];
+  FE [label="Frontend (React)\nngười dùng / thủ thư", fillcolor="#f1f5f9", color="#64748b"];
+  EU [label="Service Registry\nEureka :8761", fillcolor="#fef3c7", color="#d97706"];
+  AU [label="auth-service :8081\n(Provider JWT)"];
+  BK [label="book-service :8080\n(Provider)"];
+  RD [label="reader-service :8084\n(Provider)", style="rounded,filled"];
+  BR [label="borrow-service :8086\n(CONSUMER của Book, Reader)", fillcolor="#dcfce7", color="#16a34a", style="rounded,filled"];
+  node [shape=cylinder, style=filled, fillcolor="#f1f5f9", color="#64748b"];
+  AD [label="auth-db"]; BD [label="book-db"]; RDB [label="reader-db"]; LD [label="borrow-db"];
+  FE -> AU [label="login → JWT"];
+  FE -> BK [label="REST + Bearer"];
+  FE -> RD [label="REST + Bearer"];
+  FE -> BR [label="REST + Bearer\n+ Idempotency-Key"];
+  BR -> RD [label="① POST reader-service/internal/readers/{id}/reserve-slot\n(X-Internal-Key)", color="#16a34a", fontcolor="#16a34a"];
+  BR -> BK [label="② POST book-service/internal/books/{id}/checkout\n(X-Internal-Key)", color="#16a34a", fontcolor="#16a34a"];
+  AU -> EU [label="đăng ký / heartbeat", style=dotted, color="#d97706"];
+  BK -> EU [style=dotted, color="#d97706"];
+  RD -> EU [style=dotted, color="#d97706"];
+  BR -> EU [label="đăng ký + tra cứu\nService ID", style=dotted, color="#d97706"];
+  AU -> AD; BK -> BD; RD -> RDB []; BR -> LD [];
+  legend [shape=note, style=filled, fillcolor="white", color="#94a3b8", fontsize=10,
+    label="Mỗi service sở hữu một DB riêng; không truy cập DB của nhau.
+Borrow (Consumer) gọi Reader và Book bằng Service ID qua Eureka."];
+}

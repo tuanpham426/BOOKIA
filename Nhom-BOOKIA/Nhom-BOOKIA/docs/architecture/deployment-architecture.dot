@@ -1,0 +1,24 @@
+digraph G {
+  fontname="DejaVu Sans"; compound=true; labelloc=t; fontsize=18;
+  label="Kiến trúc triển khai BOOKIA bằng Docker Compose";
+  node [fontname="DejaVu Sans", shape=box, style="rounded,filled", fillcolor="#eef2ff", color="#4f46e5"];
+  edge [fontname="DejaVu Sans", fontsize=10];
+  C [label="Trình duyệt / Postman", fillcolor="#f1f5f9", color="#64748b"];
+  subgraph cluster_host { label="Máy chủ Docker (docker compose up -d --build)"; style=rounded; color="#64748b"; fontname="DejaVu Sans";
+    subgraph cluster_net { label="Docker network: bookia-net (DNS theo tên service)"; style="rounded"; color="#0ea5e9"; fontname="DejaVu Sans";
+      REG [label="service-registry\n:8761", fillcolor="#fef3c7", color="#d97706"];
+      AUTH [label="auth-service\n:8081"]; BOOK [label="book-service\n:8080"];
+      RDR [label="reader-service\n:8084", style="rounded,filled"]; BRW [label="borrow-service\n:8086", style="rounded,filled"];
+      node [shape=box3d, fillcolor="#f1f5f9", color="#64748b", style=filled];
+      ADB [label="auth-db\nPostgreSQL 17"]; BDB [label="book-db\nPostgreSQL 17"]; RDB [label="reader-db"]; LDB [label="borrow-db"];
+    }
+    node [shape=cylinder, fillcolor="#e0f2fe", color="#0284c7"];
+    V1 [label="volume\nauth-db-data"]; V2 [label="volume\nbook-db-data"]; V3 [label="reader-db-data"]; V4 [label="borrow-db-data"];
+  }
+  C -> REG [label="8761"]; C -> AUTH [label="8081"]; C -> BOOK [label="8080"]; C -> RDR [label="8084"]; C -> BRW [label="8086"];
+  AUTH -> REG [style=dotted, label="Eureka client"]; BOOK -> REG [style=dotted]; RDR -> REG [style=dotted]; BRW -> REG [style=dotted];
+  BRW -> RDR [color="#16a34a", label="Service ID"]; BRW -> BOOK [color="#16a34a", label="Service ID"];
+  AUTH -> ADB [label="5432"]; BOOK -> BDB; RDR -> RDB []; BRW -> LDB [];
+  ADB -> V1 [arrowhead=none]; BDB -> V2 [arrowhead=none]; RDB -> V3 [arrowhead=none]; LDB -> V4 [arrowhead=none];
+  note [shape=note, style=filled, fillcolor=white, color="#94a3b8", fontsize=10, label="DB chỉ nằm trong bookia-net, không công bố cổng ra máy chủ.\nSecret (.env) được truyền bằng biến môi trường lúc chạy."];
+}
