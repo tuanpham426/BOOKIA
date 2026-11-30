@@ -1,4 +1,4 @@
-# BOOKIA – triển khai Docker (TH8)
+# BOOKIA – triển khai Docker 
 
 Gồm: Service Registry (Eureka), Auth, Book, Reader, Borrow; mỗi service Java một database PostgreSQL riêng có volume. Borrow (Consumer) gọi Book và Reader bằng Service ID qua Eureka.
 
@@ -18,7 +18,7 @@ docker compose ps
 
 Với `SEED_DATA=true`, DB trống sẽ có tài khoản mẫu (xem `source-code/auth-service/.../DataSeeder.java`) và sách mẫu. Chỉ dùng khi demo.
 
-## Cấu trúc nộp bài (Bài kiểm tra số 2)
+## Cấu trúc nộp bài 
 - `source-code/`: service-registry, auth-service, book-service, reader-service, borrow-service
 - `docs/report.docx`: báo cáo nháp (xuất PDF sau khi điền minh chứng); `docs/theory/`: Câu 1
 - `docs/architecture/`: sơ đồ (.png và .dot nguồn), `docs/api/`, `docs/testing/`, `docs/demo-script.md`
